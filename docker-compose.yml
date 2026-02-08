@@ -1,4 +1,4 @@
-name: firecrawl-searxng
+name: local_search
 
 services:
   # Check if nuq.sql exists before starting other services
@@ -32,7 +32,7 @@ services:
         max-file: "2"
         compress: "true"
     networks:
-      - backend
+      - local_search
 
   # PostgreSQL with NuQ schema initialization
   nuq-postgres:
@@ -62,7 +62,7 @@ services:
         max-file: "3"
         compress: "true"
     networks:
-      - backend
+      - local_search
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
 
@@ -90,7 +90,7 @@ services:
         max-file: "2"
         compress: "true"
     networks:
-      - backend
+      - local_search
     ports:
       - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
 
@@ -110,6 +110,9 @@ services:
       PROXY_PASSWORD: ${PROXY_PASSWORD}
       BLOCK_MEDIA: ${BLOCK_MEDIA}
       MAX_CONCURRENT_PAGES: ${CRAWL_CONCURRENT_REQUESTS:-10}
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,redis,nuq-postgres,rabbitmq,playwright-service,searxng,firecrawl-api,local_search}
     logging:
       driver: "json-file"
       options:
@@ -117,7 +120,7 @@ services:
         max-file: "3"
         compress: "true"
     networks:
-      - backend
+      - local_search
 
   # SearXNG search engine
   searxng:
@@ -135,6 +138,10 @@ services:
     environment:
       BIND_ADDRESS: "[::]:8080"
       SEARXNG_BASE_URL: http://localhost:${SEARXNG_PORT:-8080}/
+      SEARXNG_DEBUG: ${SEARXNG_DEBUG:-false}
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,redis,nuq-postgres,rabbitmq,playwright-service,searxng,firecrawl-api,local_search}
     healthcheck:
       test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/search?q=test || exit 1" ]
       interval: 30s
@@ -148,7 +155,7 @@ services:
         max-file: "3"
         compress: "true"
     networks:
-      - backend
+      - local_search
 
   # Firecrawl API
   firecrawl:
@@ -177,10 +184,16 @@ services:
       SEARXNG_CATEGORIES: ${SEARXNG_CATEGORIES:-general}
       NUM_WORKERS_PER_QUEUE: ${NUM_WORKERS_PER_QUEUE:-8}
       CRAWL_CONCURRENT_REQUESTS: ${CRAWL_CONCURRENT_REQUESTS:-10}
-      MAX_CONCURRENT_JOBS: ${MAX_CONCURRENT_JOBS:-5}
-      BROWSER_POOL_SIZE: ${BROWSER_POOL_SIZE:-5}
+      MAX_CONCURRENT_JOBS: ${MAX_CONCURRENT_JOBS:-2}
+      BROWSER_POOL_SIZE: ${BROWSER_POOL_SIZE:-3}
       BULL_AUTH_KEY: ${BULL_AUTH_KEY:-cgaVBC9pkWUKL3z0Ktr7LVFkY2V2hMK/MlCguWxp+Uo=}
       USE_DB_AUTHENTICATION: "false"
+      MAX_CPU: ${MAX_CPU:-90}
+      MAX_RAM: ${MAX_RAM:-90}
+      CONNECTION_MONITOR_INTERVAL: ${CONNECTION_MONITOR_INTERVAL:-5000}
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,redis,nuq-postgres,rabbitmq,playwright-service,searxng,firecrawl-api,local_search}
     ports:
       - "${FIRECRAWL_PORT:-3002}:3002"
     depends_on:
@@ -205,8 +218,9 @@ services:
         max-file: "3"
         compress: "true"
     networks:
-      - backend
+      - local_search
 
 networks:
-  backend:
-    driver: bridge
+  local_search:
+    name: ${NETWORK_NAME:-local_search}
+    external: ${NETWORK_EXTERNAL:-false}

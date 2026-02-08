@@ -13,8 +13,6 @@ This project provides a pre-configured, self-hosted integration of **Firecrawl**
 
 - [Docker](https://docs.docker.com/get-docker/)
 - [Docker Compose](https://docs.docker.com/compose/install/)
-- [Docker](https://docs.docker.com/get-docker/)
-- [Docker Compose](https://docs.docker.com/compose/install/)
 
 ## Getting Started
 
@@ -30,9 +28,12 @@ This project provides a pre-configured, self-hosted integration of **Firecrawl**
 
     -   **`./data/nuq.sql`**: Essential for initializing the PostgreSQL database schema.
     -   **`./data/searxng/settings.yml`**: SearXNG configuration.
-    -   **`./data/searxng/limiter.toml`**: Essential for bot detection and limiter settings.
+    -   **`./data/searxng/limiter.toml`**: Essential for bot detection. Supports custom **Trusted Proxies** and **IP Whitelisting** if running behind a reverse proxy (e.g., Nginx, Traefik).
 
-3.  **Start the Stack**:
+3.  **Project Identity**:
+    The stack is named **`local_search`**. This affects the default network naming and container identification.
+
+4.  **Start the Stack**:
     ```bash
     docker-compose up -d
     ```
@@ -50,6 +51,7 @@ This script validates:
 - Search functionality
 - Scraping and parsing accuracy
 - Performance metrics (startup and response times)
+
 
 
 ## Management
@@ -78,16 +80,35 @@ Creates a full archive including project files and data, ready to be moved to an
 bash manage.sh export
 ```
 
+## Advanced Configuration
+
+The `.env` file contains several advanced settings for custom environments like TrueNAS or low-resource systems.
+
+### 🌐 Network Configuration
+- **`NETWORK_NAME`**: Set a custom name for the Docker network (default: `local_search`).
+- **`NETWORK_EXTERNAL`**: Set to `true` if you want the stack to join an existing Docker network instead of creating a new one.
+
+### 🔌 Proxy Configuration
+If your environment requires a proxy for internet access, you can configure it in `.env`:
+- **`HTTP_PROXY` / `HTTPS_PROXY`**: Standard variables for outgoing traffic.
+- **`NO_PROXY`**: Ensures internal services (Redis, Postgres, etc.) communicate directly. Default is pre-configured for stack services.
+
+### ⚙️ Resource Optimization (NAS/TrueNAS)
+If you encounter errors like *"Can't accept connection due to RAM/CPU load"*, you can tune the following in your `.env`:
+- **`MAX_CPU` / `MAX_RAM`**: Percentage thresholds for resource monitoring (default: 90).
+- **`CONNECTION_MONITOR_INTERVAL`**: How often the API checks system load (default: 5000ms).
+- **Concurrency**: Lowering `NUM_WORKERS_PER_QUEUE` and `MAX_CONCURRENT_JOBS` (recommended: 2) will significantly reduce the resource footprint.
+
 ## Services
 
 - **Firecrawl API**: `http://localhost:3002`
-- **SearXNG**: `http://localhost:8080` (Running internally, not exposed publicly by default unless configured)
+- **SearXNG**: `http://localhost:8080` (Internal, use `SEARXNG_PORT` to expose if needed)
 
 ## Logs
 
 To view real-time logs of the search integration:
 ```bash
-docker logs firecrawl-searxng -f
+docker logs firecrawl-api -f
 ```
 
 ## License
