@@ -1,0 +1,212 @@
+name: firecrawl-searxng
+
+services:
+  # Check if nuq.sql exists before starting other services
+  init-check:
+    image: alpine
+    volumes:
+      - ${DATA_PATH}:/data:ro
+    command: >
+      sh -c 'if [ ! -s /data/nuq.sql ]; then 
+               echo "FATAL: nuq.sql is missing or empty in ${DATA_PATH}! Cannot start stack."; 
+               exit 1; 
+             fi; 
+             echo "SUCCESS: nuq.sql found and is not empty."'
+
+  # Redis for caching and queue management
+  redis:
+    image: redis:${REDIS_VERSION:-alpine}
+    container_name: firecrawl-redis
+    restart: unless-stopped
+    volumes:
+      - ${DATA_PATH}/redis:/data
+    command: redis-server --bind 0.0.0.0
+    depends_on:
+      init-check:
+        condition: service_completed_successfully
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+        compress: "true"
+    networks:
+      - backend
+
+  # PostgreSQL with NuQ schema initialization
+  nuq-postgres:
+    image: postgres:${POSTGRES_VERSION:-16}
+    container_name: firecrawl-nuq-postgres
+    restart: unless-stopped
+    depends_on:
+      init-check:
+        condition: service_completed_successfully
+
+    volumes:
+      - ${DATA_PATH}/postgresql:/var/lib/postgresql/data
+      - ${DATA_PATH}/nuq.sql:/docker-entrypoint-initdb.d/nuq.sql:ro
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        compress: "true"
+    networks:
+      - backend
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+
+  # RabbitMQ for job queue management
+  rabbitmq:
+    image: rabbitmq:${RABBITMQ_VERSION:-3-management}
+    container_name: firecrawl-rabbitmq
+    restart: unless-stopped
+    depends_on:
+      init-check:
+        condition: service_completed_successfully
+
+    volumes:
+      - ${DATA_PATH}/rabbitmq:/var/lib/rabbitmq
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "check_running" ]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+        compress: "true"
+    networks:
+      - backend
+    ports:
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+
+  # Playwright browser service
+  playwright-service:
+    image: ghcr.io/firecrawl/playwright-service:${FIRECRAWL_VERSION:-latest}
+    container_name: firecrawl-playwright
+    restart: unless-stopped
+    depends_on:
+      init-check:
+        condition: service_completed_successfully
+
+    environment:
+      PORT: 3000
+      PROXY_SERVER: ${PROXY_SERVER}
+      PROXY_USERNAME: ${PROXY_USERNAME}
+      PROXY_PASSWORD: ${PROXY_PASSWORD}
+      BLOCK_MEDIA: ${BLOCK_MEDIA}
+      MAX_CONCURRENT_PAGES: ${CRAWL_CONCURRENT_REQUESTS:-10}
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        compress: "true"
+    networks:
+      - backend
+
+  # SearXNG search engine
+  searxng:
+    image: searxng/searxng:${SEARXNG_VERSION:-latest}
+    container_name: firecrawl-searxng
+    restart: unless-stopped
+    depends_on:
+      init-check:
+        condition: service_completed_successfully
+
+    volumes:
+      - ${DATA_PATH}/searxng:/etc/searxng
+    ports:
+      - "${SEARXNG_PORT:-8080}:8080"
+    environment:
+      BIND_ADDRESS: "[::]:8080"
+      SEARXNG_BASE_URL: http://localhost:${SEARXNG_PORT:-8080}/
+    healthcheck:
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/search?q=test || exit 1" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        compress: "true"
+    networks:
+      - backend
+
+  # Firecrawl API
+  firecrawl:
+    image: ghcr.io/firecrawl/firecrawl:${FIRECRAWL_VERSION:-latest}
+    container_name: firecrawl-api
+    restart: unless-stopped
+    environment:
+      HOST: "0.0.0.0"
+      PORT: 3002
+      INTERNAL_PORT: 3002
+      EXTRACT_WORKER_PORT: 3004
+      WORKER_PORT: 3005
+      ENV: local
+      REDIS_URL: redis://redis:6379
+      REDIS_RATE_LIMIT_URL: redis://redis:6379
+      PLAYWRIGHT_MICROSERVICE_URL: http://playwright-service:3000/scrape
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      POSTGRES_HOST: nuq-postgres
+      POSTGRES_PORT: 5432
+      NUQ_POSTGRES_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@nuq-postgres:5432/${POSTGRES_DB:-postgres}
+      NUQ_RABBITMQ_URL: amqp://rabbitmq:5672
+      SEARXNG_ENDPOINT: http://searxng:8080
+      SEARXNG_ENGINES: ${SEARXNG_ENGINES:-}
+      SEARXNG_CATEGORIES: ${SEARXNG_CATEGORIES:-general}
+      NUM_WORKERS_PER_QUEUE: ${NUM_WORKERS_PER_QUEUE:-8}
+      CRAWL_CONCURRENT_REQUESTS: ${CRAWL_CONCURRENT_REQUESTS:-10}
+      MAX_CONCURRENT_JOBS: ${MAX_CONCURRENT_JOBS:-5}
+      BROWSER_POOL_SIZE: ${BROWSER_POOL_SIZE:-5}
+      BULL_AUTH_KEY: ${BULL_AUTH_KEY:-cgaVBC9pkWUKL3z0Ktr7LVFkY2V2hMK/MlCguWxp+Uo=}
+      USE_DB_AUTHENTICATION: "false"
+    ports:
+      - "${FIRECRAWL_PORT:-3002}:3002"
+    depends_on:
+      init-check:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+      playwright-service:
+        condition: service_started
+      nuq-postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      searxng:
+        condition: service_started
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        compress: "true"
+    networks:
+      - backend
+
+networks:
+  backend:
+    driver: bridge

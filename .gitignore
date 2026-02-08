@@ -1,0 +1,24 @@
+# Environment variables (secrets)
+.env
+
+# Backups
+backups/
+
+# Persistent Data (exclude contents but keep directory structure if needed, though docker creates them)
+# We ignore the specific service data directories
+data/redis/
+data/postgresql/
+data/rabbitmq/
+data/firecrawl/
+data/*.log
+
+# SearXNG: We want to keep the configuration files!
+# So we DO NOT ignore data/searxng/ unless it contains secrets (it usually doesn't if secrets are in env)
+# But we might want to ignore temporary files there if any.
+data/searxng/uwsgi.pid
+data/searxng/*.log
+
+# OS generated files
+.DS_Store
+Thumbs.db
+.idea

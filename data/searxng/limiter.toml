@@ -1,0 +1,7 @@
+[bot_detection]
+# Basic limiter configuration to avoid warnings
+enabled = true
+
+[general]
+# Limit search queries per IP
+limiter = false
