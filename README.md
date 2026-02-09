@@ -104,6 +104,18 @@ If you encounter errors like *"Can't accept connection due to RAM/CPU load"*, yo
 - **Firecrawl API**: `http://localhost:3002`
 - **SearXNG**: `http://localhost:8080` (Internal, use `SEARXNG_PORT` to expose if needed)
 
+### 🛡️ Custom Certificate Support
+To trust custom CA certificates (e.g., for self-signed proxies):
+1.  Place your `.crt` or `.pem` files in the root `certs/` directory.
+2.  Run the manual bundling script:
+    ```bash
+    bash build-certs.sh
+    ```
+3.  Restart the stack. The containers will automatically mount and trust the generated `ca-bundle.crt`.
+
+> [!WARNING]
+> **SSL Verification**: In some environments, you might need to disable SSL verification for SearXNG engine requests by setting `verify: false` in `data/searxng/settings.yml`. **This is a security risk** as it disables protection against Man-in-the-Middle (MitM) attacks for all outgoing search engine traffic. Use this only for debugging or within highly controlled networks.
+
 ## Logs
 
 To view real-time logs of the search integration:

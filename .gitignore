@@ -11,6 +11,7 @@ data/postgresql/
 data/rabbitmq/
 data/firecrawl/
 data/*.log
+data/ca-bundle.crt
 
 # SearXNG: We want to keep the configuration files!
 # So we DO NOT ignore data/searxng/ unless it contains secrets (it usually doesn't if secrets are in env)
@@ -22,3 +23,10 @@ data/searxng/*.log
 .DS_Store
 Thumbs.db
 .idea
+
+# Certificates
+certs/*.crt
+certs/*.cer
+certs/*.pem
+!certs/.gitkeep
+ca-bundle.crt
